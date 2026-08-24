@@ -2880,6 +2880,119 @@ refresh();
 // Load data if deep-linked (after all variables are initialized).
 if (location.hash === "#/recordings") renderRecordings();
 if (location.hash === "#/logs") renderLogs();
+if (location.hash === "#/update") activateTab("update");
+
+// ---------------- self-update ----------------
+
+(function () {
+  const chooseBtn = $("#update-choose");
+  const fileInput = $("#update-file");
+  const drop = $("#update-drop");
+  const info = $("#update-info");
+  const nameEl = $("#update-name");
+  const sizeEl = $("#update-size");
+  const clearBtn = $("#update-clear");
+  const uploadBtn = $("#update-btn");
+  const progressWrap = $("#update-progress-wrap");
+  const progressBar = $("#update-progress");
+  const progressText = $("#update-progress-text");
+  const msg = $("#update-msg");
+  if (!chooseBtn) return;
+
+  let selectedFile = null;
+
+  function setFile(f) {
+    if (!f || !f.name.endsWith(".exe")) {
+      toast("Please select a .exe file", "error");
+      return;
+    }
+    selectedFile = f;
+    nameEl.textContent = f.name;
+    sizeEl.textContent = ` (${fmtSize(f.size)})`;
+    info.hidden = false;
+    drop.hidden = true;
+    uploadBtn.disabled = false;
+    msg.textContent = "";
+  }
+
+  chooseBtn.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  drop.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    drop.classList.add("dragover");
+  });
+  drop.addEventListener("dragleave", () => drop.classList.remove("dragover"));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    drop.classList.remove("dragover");
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+
+  clearBtn.addEventListener("click", () => {
+    selectedFile = null;
+    fileInput.value = "";
+    info.hidden = true;
+    drop.hidden = false;
+    uploadBtn.disabled = true;
+    progressWrap.hidden = true;
+    msg.textContent = "";
+  });
+
+  uploadBtn.addEventListener("click", () => {
+    if (!selectedFile) return;
+    if (
+      !confirm(
+        `Upload ${selectedFile.name} and restart the service?\n\nThe panel will be unavailable for a few seconds.`,
+      )
+    )
+      return;
+
+    uploadBtn.disabled = true;
+    progressWrap.hidden = false;
+    progressBar.style.width = "0%";
+    progressText.textContent = "0%";
+    msg.textContent = "";
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/update", true);
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        progressBar.style.width = pct + "%";
+        progressText.textContent = pct + "%";
+      }
+    });
+    xhr.addEventListener("load", () => {
+      try {
+        const data = JSON.parse(xhr.responseText);
+        if (xhr.status === 200) {
+          progressBar.style.width = "100%";
+          progressText.textContent = "100%";
+          toast(data.ok || "Update staged", "success");
+          msg.textContent =
+            "Service is restarting\u2026 The page will reload in a few seconds.";
+          setTimeout(() => location.reload(), 5000);
+        } else {
+          toast(data.error || "Update failed", "error");
+          msg.textContent = data.error || "Update failed";
+          uploadBtn.disabled = false;
+        }
+      } catch (_) {
+        toast("Update failed: unexpected response", "error");
+        uploadBtn.disabled = false;
+      }
+    });
+    xhr.addEventListener("error", () => {
+      toast("Upload failed — network error", "error");
+      msg.textContent = "Upload failed — network error";
+      uploadBtn.disabled = false;
+    });
+    xhr.send(selectedFile);
+  });
+})();
 
 // ---------------- SSE for live updates ----------------
 

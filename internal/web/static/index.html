@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeNVR</title>
-<link rel="stylesheet" href="/style.css?v=11">
+<link rel="stylesheet" href="/style.css?v=12">
 </head>
 <body>
 <header>
@@ -14,6 +14,7 @@
     <button class="tab" id="tab-btn-recordings" data-tab="recordings" role="tab" aria-selected="false" aria-controls="tab-recordings">Recordings</button>
     <button class="tab" id="tab-btn-logs" data-tab="logs" role="tab" aria-selected="false" aria-controls="tab-logs">Logs</button>
     <button class="tab" id="tab-btn-config" data-tab="config" role="tab" aria-selected="false" aria-controls="tab-config">Config</button>
+    <button class="tab" id="tab-btn-update" data-tab="update" role="tab" aria-selected="false" aria-controls="tab-update">Update</button>
   </nav>
   <a class="live" target="_blank" rel="noopener" href="#" id="live-link">Live view</a>
 </header>
@@ -61,8 +62,30 @@
       <textarea id="cfg-text" spellcheck="false"></textarea>
     </div>
   </section>
+  <section id="tab-update" class="panel" role="tabpanel" aria-labelledby="tab-btn-update">
+    <div class="card">
+      <h2>Self Update</h2>
+      <p class="update-desc">Upload a new homenvrd binary. The service will stop, swap the executable, and restart automatically.</p>
+      <div id="update-drop" class="update-drop">
+        <p>Drop .exe here or</p>
+        <button id="update-choose" class="secondary">Choose file</button>
+        <input type="file" id="update-file" accept=".exe" hidden>
+      </div>
+      <div id="update-info" class="update-info" hidden>
+        <span id="update-name"></span>
+        <span id="update-size"></span>
+        <button id="update-clear" class="secondary tiny">Remove</button>
+      </div>
+      <div id="update-progress-wrap" hidden>
+        <div class="update-progress-bar"><div id="update-progress"></div></div>
+        <span id="update-progress-text"></span>
+      </div>
+      <button id="update-btn" class="warn" disabled>Upload &amp; Update</button>
+      <p id="update-msg" class="update-msg"></p>
+    </div>
+  </section>
 </main>
 
-<script src="/app.js?v=9"></script>
+<script src="/app.js?v=10"></script>
 </body>
 </html>
