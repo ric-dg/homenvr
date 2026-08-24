@@ -32,12 +32,13 @@ const (
 // ---------------------------------------------------------------------------
 
 var (
-	httpClient     *http.Client
-	panelBase      string // API base (e.g. "https://127.0.0.1:8080")
-	openURLBase    string // browser base (e.g. "http://127.0.0.1:8080")
-	livePort       int    // go2rtc API port from /api/status (0 = unknown)
-	pollInterval   = 3 * time.Second
-	skipVerifyTLS  bool
+	httpClient       *http.Client
+	panelBase        string // API base (e.g. "https://127.0.0.1:8080")
+	openURLBase      string // browser base (e.g. "http://127.0.0.1:8080")
+	livePort         int    // go2rtc API port from /api/status (0 = unknown)
+	daemonVersion    string // daemon version from /api/status
+	pollInterval     = 3 * time.Second
+	skipVerifyTLS    bool
 	activeConfigPath string
 )
 
@@ -125,6 +126,7 @@ func pollStatus() {
 		if err = json.Unmarshal(body, &st); err == nil {
 			totalCams, runningCams, cameraNames = parseCameras(st.Cameras)
 			livePort = st.LivePort
+			daemonVersion = st.Version
 			curState = stateFromCounts(totalCams, runningCams)
 		}
 	}
@@ -143,6 +145,7 @@ func pollStatus() {
 				totalCams, runningCams, newNames = parseCameras(st.Cameras)
 				cameraNames = newNames
 				livePort = st.LivePort
+				daemonVersion = st.Version
 				newState = stateFromCounts(totalCams, runningCams)
 			}
 		}
@@ -223,20 +226,23 @@ func updateTray(state trayState, total, running int, names []string) {
 	systray.SetIcon(iconForTheme(state, theme))
 
 	tip := "HomeNVR"
+	if daemonVersion != "" {
+		tip += " v" + daemonVersion
+	}
 	switch state {
 	case stateStarting:
-		tip = "HomeNVR - Starting..."
+		tip += " - Starting..."
 	case stateRunning, stateDegraded:
 		if total > 0 {
-			tip = fmt.Sprintf("HomeNVR - %d/%d cameras", running, total)
+			tip += fmt.Sprintf(" - %d/%d cameras", running, total)
 			if len(names) > 0 && len(names) <= 4 {
 				tip += " (" + strings.Join(names, ", ") + ")"
 			}
 		} else {
-			tip = "HomeNVR - Running"
+			tip += " - Running"
 		}
 	case stateDisconnected:
-		tip = "HomeNVR - Disconnected"
+		tip += " - Disconnected"
 	}
 	systray.SetTooltip(tip)
 

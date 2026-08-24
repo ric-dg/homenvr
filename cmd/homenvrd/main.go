@@ -15,8 +15,10 @@ import (
 	"github.com/ric-dg/homenvr/internal/web"
 )
 
-// version is the v2 development version. Real releases follow v0.1.x from v1.
-const version = "0.2.0-dev"
+// version is stamped at build time: -ldflags "-X main.version=1.2.3".
+// Release builds inject it from the git tag (see .github/workflows/release.yml);
+// plain `go build` keeps the dev marker.
+var version = "0.2.0-dev"
 
 // restartExitCode tells the service manager (WinSW <onfailure
 // action="restart"/>) that the process exited on purpose to be restarted by

@@ -48,8 +48,9 @@ jobs:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"   # v0.2.0 -> 0.2.0
           mkdir -p dist/${{ matrix.target }}
-          go build -trimpath -ldflags "-s -w" \
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
             -o dist/${{ matrix.target }}/homenvrd${{ matrix.ext }} ./cmd/homenvrd
       - uses: actions/upload-artifact@v4
         with:
