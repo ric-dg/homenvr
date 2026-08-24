@@ -12,6 +12,64 @@ and it was smoke-tested live (go2rtc spawn, status/recordings/shutdown API,
 clean exit). ffmpeg and go2rtc remain external tools; the mic capture,
 motion detector and audio capture are native Go.
 
+## Quick start (Windows)
+
+1. Install [Go](https://go.dev/dl/) and [WinSW](https://github.com/winsw/winsw/releases) (any recent 2.x).
+2. From the repo root, in an **elevated** PowerShell:
+
+   ```powershell
+   .\packaging\service\install-service.ps1 -WinSW C:\path\to\WinSW-x64.exe -ServiceDir C:\Tools\homenvr
+   ```
+
+   This builds both binaries, registers the `homenvrd` service, and creates a
+   **HomeNVR Tray** shortcut in your Startup folder.
+3. Copy `config.example.jsonc` to `C:\Tools\homenvr\config.jsonc` and edit
+   paths/cameras, then start the service:
+
+   ```powershell
+   sc.exe start homenvrd
+   ```
+
+4. Log out/in (or run the Startup shortcut once) — the tray icon appears in
+   your system tray. Right-click it → **Open Panel**.
+
+The tray auto-detects a `tray.json` next to its exe; if none exists, use
+tray menu → **Setup Config**, or just let it use the defaults
+(panel `https://127.0.0.1:8080`, browser opens `http://127.0.0.1:8080`).
+
+## Tray helper
+
+`cmd/homenvrd-tray` is a small cross-platform status icon that runs in the
+user session and talks to the panel API (built on
+[fyne.io/systray](https://github.com/fyne-io/systray)):
+
+| Feature | Detail |
+|---|---|
+| Status icon | green = all cameras up, orange = partial, red = disconnected, blue = starting |
+| Theme-aware | darker palette when Windows light mode is on |
+| Tooltip | camera count + names (up to 4) |
+| Toast notifications | server down / back online / camera issue state changes |
+| Open Panel / Logs | default browser via configurable URL (`open_url`) |
+| Open Live View | go2rtc web UI (port read from `/api/status`) |
+| Service actions | Stop / Start / Restart, Run Retention |
+| Log peek | last 5 lines of service/go2rtc/alert logs as a toast |
+| Config | Edit Config (default editor), Reload Config (no restart), Setup Config (creates starter file) |
+| Auto-start | per-user registry Run key toggle, right from the menu |
+
+Configuration resolves in order: defaults → `tray.json` (next to the exe,
+or `-config`) → flags. Example `tray.json`:
+
+```json
+{
+  "panel": "https://192.168.1.10:8080",
+  "open_url": "http://192.168.1.10:8080",
+  "skip_verify": true
+}
+```
+
+Flags: `-panel`, `-open-url`, `-skip-verify`, `-config`, `-print-config`,
+`-no-singleton`. The tray keeps ~16 MB RSS idle.
+
 ## Why a rewrite
 
 - One static binary per platform, no Python runtime to install.
@@ -27,6 +85,7 @@ control panel, and the per-OS service layer.
 
 ```
 cmd/homenvrd/        entry point (CLI, service mode, version)
+cmd/homenvrd-tray/   cross-platform tray helper (fyne.io/systray)
 internal/config/     JSONC config load/validate/hot-reload
 internal/proc/       process tree management + graceful kill (taskkill)
 internal/sleepctx/   cancellable timers for supervisor loops
@@ -152,9 +211,10 @@ Cross-compile (no CGO):
 $env:GOOS="linux"; $env:GOARCH="arm64"; go build -o homenvrd ./cmd/homenvrd
 ```
 
-`go build ./...` passes on Windows, Linux and macOS; the optional tray helper
-(`cmd/homenvrd-tray`) is Windows-only behind a build tag and is skipped on
-other platforms.
+`go build ./...` passes on Windows and Linux. The tray helper builds natively
+on Windows (pure Go) and Linux (needs `libayatana-appindicator` + pkg-config
+for CGO); macOS needs a Mac (Cocoa). On machines without those, the tray is
+simply not built — the daemon itself has no such requirement.
 
 ## Roadmap
 
@@ -164,10 +224,8 @@ it on.
 - **Federation** - multiple HomeNVR hosts share a timeline and clips. The
   panel API is the seam: cross-host config is untrusted by design, so
   federation peers would be read-only (status + recordings, no admin).
-- **Tray on Linux/macOS** - the current tray is Windows-only because
-  `DETACHED_PROCESS` and the service model are. Native `libappindicator`
-  (Linux) and a menu-bar status item (macOS) can share the same panel-API
-  actions once those platforms have a deployed daemon.
+- **Per-camera tray actions** - the panel API exposes only stop-all/start-all;
+  per-camera endpoints would unlock a per-camera tray submenu.
 - **Pre-roll buffer** - a short pre-event buffer via libx264 flat .ts or the
   recorder's ring buffer. Breaking change: event and live would share one
   timeline clock, so multi-camera timestamps interleave.
@@ -177,6 +235,8 @@ it on.
 
 ## Conventions
 
-- Stdlib-only for now (no third-party modules until required).
+- Stdlib-first: third-party modules only where the platform demands it
+  (`fyne.io/systray` for the tray, `golang.org/x/sys` for registry/Win32,
+  `fsnotify` for log tailing, compression libs for static asset serving).
 - `internal/` packages are not importable outside the module.
 - Live config and logs are never committed (see `.gitignore`).
