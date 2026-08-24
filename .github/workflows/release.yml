@@ -1,0 +1,119 @@
+# Release: builds release binaries on tag push (v*) and attaches them to a
+# GitHub Release.
+#
+# Artifacts per platform (dist/<target>/homenvrd[.exe] + homenvrd-tray[.exe]):
+#   windows-amd64, linux-amd64, linux-arm64, darwin-amd64, darwin-arm64
+#
+# The daemon is pure Go (CGO_ENABLED=0), so all targets cross-compile from one
+# Linux runner after `compress-static` pre-compresses the embedded web assets.
+#
+# The tray needs platform-native builds:
+#   - Windows: pure Go.
+#   - Linux: CGO against libayatana-appindicator (built natively on amd64;
+#     arm64 tray is skipped — cross-compiling appindicator is not worth it).
+#   - macOS: CGO against Cocoa; amd64 cross-builds from the arm64 runner via
+#     clang -arch x86_64.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  daemon:
+    name: daemon (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-amd64, os: windows, arch: amd64, ext: .exe }
+          - { target: linux-amd64,   os: linux,   arch: amd64, ext: "" }
+          - { target: linux-arm64,   os: linux,   arch: arm64, ext: "" }
+          - { target: darwin-amd64,  os: darwin,  arch: amd64, ext: "" }
+          - { target: darwin-arm64,  os: darwin,  arch: arm64, ext: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Pre-compress embedded static assets
+        run: go run ./cmd/compress-static internal/web/static
+      - name: Build homenvrd
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p dist/${{ matrix.target }}
+          go build -trimpath -ldflags "-s -w" \
+            -o dist/${{ matrix.target }}/homenvrd${{ matrix.ext }} ./cmd/homenvrd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/
+
+  tray:
+    name: tray (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-amd64, runner: windows-latest, os: windows, arch: amd64, ext: .exe }
+          - { target: linux-amd64,   runner: ubuntu-latest,  os: linux,   arch: amd64, ext: "" }
+          - { target: darwin-arm64,  runner: macos-latest,   os: darwin,  arch: arm64, ext: "" }
+          - { target: darwin-amd64,  runner: macos-latest,   os: darwin,  arch: amd64, ext: "",
+              cc: "clang -arch x86_64" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install Linux appindicator
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libayatana-appindicator3-dev libgtk-3-dev
+      - name: Build homenvrd-tray
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          CC: ${{ matrix.cc }}
+        run: |
+          mkdir -p dist/${{ matrix.target }}
+          LDFLAGS="-s -w"
+          if [ "${{ matrix.os }}" = "windows" ]; then LDFLAGS="$LDFLAGS -H windowsgui"; fi
+          go build -trimpath -ldflags "$LDFLAGS" \
+            -o dist/${{ matrix.target }}/homenvrd-tray${{ matrix.ext }} ./cmd/homenvrd-tray
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tray-${{ matrix.target }}
+          path: dist/
+
+  release:
+    name: GitHub Release
+    needs: [daemon, tray]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts/
+          merge-multiple: true   # all jobs wrote dist/<target>/..., so they merge cleanly
+      - name: Package per-platform zips
+        run: |
+          cd artifacts/dist
+          for d in */; do
+            t="${d%/}"
+            (cd "$t" && zip -r "$OLDPWD/homenvr-${t}.zip" .)
+          done
+          cd ../..
+          ls -la homenvr-*.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: homenvr-*.zip
+          generate_release_notes: true
