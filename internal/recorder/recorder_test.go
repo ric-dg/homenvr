@@ -38,6 +38,9 @@ func testRecorder(t *testing.T, cameras []config.Camera) (*Recorder, *config.Fil
 	cfg := config.Defaults()
 	cfg.Cameras = cameras
 	f := testFile(t, cfg)
+	// Load probes the host's ffmpeg for encoders; pin the result so the expected
+	// command lines don't depend on the machine (CI runners have no NVENC).
+	f.Get().Encoders = config.EncoderProbe{NVENC: true, CPU: []string{"libx264", "libsvtav1"}}
 	return New(f, cameras[0].Name, tlog{t}, "ffmpeg.exe", t.TempDir()), f, cfg
 }
 
