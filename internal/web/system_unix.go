@@ -15,6 +15,7 @@ func collectSystemInfo() SystemInfo {
 		OS:        runtime.GOOS,
 		GoVersion: runtime.Version(),
 		CPUs:      runtime.NumCPU(),
+		GPU:       detectGPU(),
 		Collected: time.Now(),
 	}
 }
